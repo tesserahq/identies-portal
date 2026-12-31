@@ -64,7 +64,9 @@ export default function Index() {
   useEffect(() => {
     if (avatarFetcher.data) {
       handleFetcherData(avatarFetcher.data, (response) => {
-        void updateUser({ avatar_asset_id: response })
+        updateUser({ avatar_asset_id: response })
+          .then(() => toast.success('Your photo was updated'))
+          .catch(() => toast.error("Your photo couldn't be saved"))
       })
     }
   }, [avatarFetcher.data, updateUser])
@@ -228,6 +230,10 @@ export async function action({ request }: ActionFunctionArgs) {
         uploadPayload.set('name', full_name?.toString() || '')
         const labels = { user_id: user_id }
         uploadPayload.set('labels', JSON.stringify(labels))
+        // A user's own ID is the project of their personal space in Vaulta. The photo is
+        // shareable because other people see it.
+        uploadPayload.set('project_id', user_id?.toString() ?? '')
+        uploadPayload.set('visibility', 'shareable')
         uploadPayload.set('file', avatar_img)
 
         const assetResponse = await fetch(`${vaultaApiUrl}/assets`, {
@@ -238,15 +244,24 @@ export async function action({ request }: ActionFunctionArgs) {
           body: uploadPayload,
         })
 
+        // Without a stored photo there is nothing to save on the profile.
+        if (!assetResponse.ok) {
+          return Response.json(
+            {
+              toast: {
+                type: 'error',
+                title: 'Error',
+                description: "Your photo couldn't be saved",
+              },
+            },
+            { status: assetResponse.status }
+          )
+        }
+
         const assetData: TAsset = await assetResponse.json()
 
         return Response.json(
           {
-            toast: {
-              type: 'success',
-              title: 'Success',
-              description: 'Successfully uploaded avatar',
-            },
             response: assetData.asset_id,
           },
           { status: 200 }
